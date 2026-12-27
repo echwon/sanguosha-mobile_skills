@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>谋弈判定器</title>
+<style>
+  :root{
+    --bg:#0d1119; --bg2:#151b26; --card:#1a2130; --card2:#202939;
+    --line:rgba(212,175,55,.22); --line-strong:rgba(212,175,55,.5);
+    --gold:#d9b96a; --gold-dim:#9c834d; --red:#d24b40; --muted:#9aa5b6;
+    --dim:#6e7a8c; --text:#f3ede0;
+    --serif:"Noto Serif SC","Songti SC","STSong","SimSun",serif;
+    --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(900px 520px at 12% -10%,rgba(210,75,64,.12),transparent 60%),
+      radial-gradient(760px 500px at 92% 4%,rgba(217,185,106,.09),transparent 60%),
+      linear-gradient(180deg,var(--bg),var(--bg2));
+    color:var(--text);font-family:var(--sans);min-height:100vh;
+    line-height:1.6;padding:20px 14px 44px;-webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:880px;margin:0 auto}
+
+  header{text-align:center;margin-bottom:10px}
+  .seal{
+    display:inline-block;font-family:var(--serif);font-size:12px;letter-spacing:3px;
+    color:var(--gold);border:1px solid var(--line-strong);border-radius:3px;
+    padding:3px 10px;margin-bottom:8px;background:rgba(217,185,106,.06);
+  }
+  h1{font-family:var(--serif);font-size:clamp(26px,5vw,38px);letter-spacing:6px;
+     text-shadow:0 2px 18px rgba(210,75,64,.28)}
+  header p{color:var(--muted);font-size:12px;margin-top:5px;letter-spacing:1px}
+
+  .vibbar{display:flex;justify-content:center;margin:10px 0 4px}
+  .vib-btn{
+    cursor:pointer;font-size:11px;color:var(--muted);letter-spacing:1px;
+    background:var(--card);border:1px solid var(--line);border-radius:20px;
+    padding:5px 13px;transition:.16s;
+  }
+  .vib-btn.on{color:var(--gold);border-color:var(--line-strong)}
+  .vib-btn:hover{border-color:var(--gold)}
+
+  .steps{display:flex;align-items:center;justify-content:center;gap:0;margin:12px 0 18px;flex-wrap:wrap}
+  .step{display:flex;align-items:center;gap:7px;color:var(--dim);font-size:12px;letter-spacing:1px}
+  .step .n{
+    width:24px;height:24px;border-radius:50%;border:1px solid var(--line);
+    display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-weight:700;
+  }
+  .step.on{color:var(--gold)}
+  .step.on .n{border-color:var(--red);background:rgba(210,75,64,.2);color:var(--text)}
+  .step.done{color:var(--muted)}
+  .step.done .n{border-color:var(--gold-dim);color:var(--gold)}
+  .step-line{width:38px;height:1px;background:var(--line);margin:0 10px}
+
+  .panel{
+    background:linear-gradient(180deg,var(--card),rgba(26,33,48,.86));
+    border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:14px;
+    box-shadow:0 10px 30px rgba(0,0,0,.22);
+  }
+  .panel-title{
+    font-family:var(--serif);font-size:15px;color:var(--gold);letter-spacing:2px;
+    display:flex;align-items:center;gap:8px;margin-bottom:14px;
+  }
+  .panel-title::before{content:"";width:3px;height:14px;background:var(--red);border-radius:2px}
+
+  .tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}
+  .tab{
+    text-align:left;cursor:pointer;color:var(--text);background:var(--card2);
+    border:1px solid var(--line);border-radius:9px;padding:11px 12px;transition:.18s;
+  }
+  .tab:hover{border-color:var(--line-strong);transform:translateY(-1px)}
+  .tab.active{border-color:var(--gold);background:linear-gradient(135deg,rgba(210,75,64,.16),rgba(217,185,106,.08))}
+  .tab .who{font-family:var(--serif);font-size:16px;font-weight:700;letter-spacing:1px}
+  .tab .sk{font-size:12px;color:var(--muted);margin-top:2px}
+  .tab .ver{font-size:10px;color:var(--gold-dim);margin-top:5px}
+  .tab.other{border-style:dashed}
+
+  .desc{font-size:13px;color:var(--muted);line-height:1.8}
+  .desc strong{color:var(--text);font-weight:600}
+  .badge{display:inline-block;font-size:11px;color:var(--gold);border:1px solid var(--line);
+         border-radius:4px;padding:1px 7px;margin-right:8px;vertical-align:1px;background:rgba(217,185,106,.07)}
+  .note{margin-top:8px;font-size:11px;color:var(--dim)}
+  .checked{margin-top:6px;font-size:11px;color:var(--gold-dim)}
+
+  .btn{
+    cursor:pointer;font-family:var(--serif);font-size:15px;letter-spacing:2px;
+    background:linear-gradient(135deg,var(--red),#a83830);color:#fff;
+    border:1px solid rgba(255,255,255,.15);border-radius:9px;padding:11px 26px;
+    transition:.18s;box-shadow:0 6px 18px rgba(210,75,64,.24);
+  }
+  .btn:hover{filter:brightness(1.1);transform:translateY(-1px)}
+  .btn.ghost{background:transparent;color:var(--muted);border-color:var(--line);box-shadow:none;font-size:12px;padding:7px 14px}
+  .btn.ghost:hover{color:var(--gold);border-color:var(--line-strong)}
+  .actions{display:flex;justify-content:center;gap:10px;margin-top:16px;flex-wrap:wrap}
+
+  .who-banner{font-family:var(--serif);font-size:19px;color:var(--gold);letter-spacing:2px;text-align:center;margin-bottom:4px}
+  .sub-tip{text-align:center;font-size:12px;color:var(--dim);margin-bottom:16px}
+  .opt{
+    width:100%;cursor:pointer;text-align:left;color:var(--text);
+    background:var(--card2);border:1px solid var(--line);border-radius:10px;
+    padding:15px 17px;margin-bottom:11px;transition:.16s;
+  }
+  .opt:last-child{margin-bottom:0}
+  .opt:hover{border-color:var(--gold);background:linear-gradient(135deg,rgba(217,185,106,.1),var(--card2))}
+  .opt-head{display:flex;align-items:center;gap:10px}
+  .opt .idx{font-family:var(--serif);font-size:12px;color:var(--gold);
+            border:1px solid var(--line);border-radius:3px;padding:0 6px;flex:none}
+  .opt .name{font-family:var(--serif);font-size:19px;font-weight:700;letter-spacing:2px}
+  .opt .gain{margin-top:9px;padding-left:32px;font-size:12px;color:var(--muted);line-height:1.7}
+  .opt .gain b{color:var(--gold);font-weight:700;margin-right:5px}
+  .opt .gain.avoid{color:var(--text)}
+  .opt .gain.miss{margin-top:5px;font-size:11px;color:var(--dim)}
+  .opt .gain.miss b{color:var(--muted);font-weight:600}
+  .opt .gain.branch{margin-top:7px;font-size:11px;color:var(--dim)}
+  .opt .gain.branch b{color:var(--gold-dim);font-weight:600}
+  .persist-tip{margin-top:12px;font-size:11px;color:var(--muted);
+               background:rgba(217,185,106,.06);border-left:2px solid var(--gold-dim);
+               padding:8px 11px;border-radius:0 6px 6px 0;line-height:1.7}
+
+  .confirm{text-align:center;padding:24px 16px 10px}
+  .confirm .tag{font-size:11px;color:var(--gold-dim);letter-spacing:2px}
+  .confirm h2{font-family:var(--serif);font-size:23px;letter-spacing:3px;margin:10px 0 6px}
+  .confirm .choice{font-family:var(--serif);font-size:28px;color:var(--gold);letter-spacing:3px;margin:14px 0}
+  .confirm p{font-size:12px;color:var(--dim)}
+  .confirm .actions{margin-top:20px}
+
+  .handoff{text-align:center;padding:30px 16px}
+  .handoff .icon{font-family:var(--serif);font-size:42px;color:var(--gold);margin-bottom:12px}
+  .handoff h2{font-family:var(--serif);font-size:24px;letter-spacing:4px;margin-bottom:10px}
+  .handoff p{color:var(--muted);font-size:13px;line-height:1.9;max-width:400px;margin:0 auto}
+  .lock{display:inline-block;margin-top:16px;font-size:11px;color:var(--gold-dim);
+        border:1px solid var(--line);border-radius:4px;padding:4px 10px;letter-spacing:1px}
+
+  .result{border-radius:10px;padding:18px;border:1px solid var(--line);background:var(--card2)}
+  .result.win{border-color:rgba(210,75,64,.55);background:linear-gradient(135deg,rgba(210,75,64,.16),rgba(26,33,48,.95))}
+  .result.lose{border-color:rgba(110,122,140,.45);background:linear-gradient(135deg,rgba(110,122,140,.1),rgba(26,33,48,.95))}
+  .result.matrix{border-color:rgba(217,185,106,.5);background:linear-gradient(135deg,rgba(217,185,106,.1),rgba(26,33,48,.95))}
+  .res-stamp{font-family:var(--serif);font-size:26px;font-weight:700;letter-spacing:4px;color:var(--red)}
+  .result.lose .res-stamp{color:var(--muted)}
+  .result.matrix .res-stamp{color:var(--gold)}
+  .res-combo{margin-top:8px;font-size:14px;color:var(--muted)}
+  .res-combo b{color:var(--gold);font-weight:600}
+  .res-why{margin-top:6px;font-size:12px;color:var(--dim)}
+  .outcomes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:15px}
+  .out-card{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:14px}
+  .out-card.atk{border-color:rgba(210,75,64,.35)}
+  .out-card.def{border-color:rgba(217,185,106,.35)}
+  .out-who{font-family:var(--serif);font-size:14px;color:var(--gold);letter-spacing:1px;padding-bottom:8px;border-bottom:1px dashed var(--line)}
+  .out-pick{font-size:12px;color:var(--muted);margin:9px 0 6px}
+  .out-pick b{color:var(--text);font-weight:600}
+  .out-label{font-size:11px;color:var(--gold-dim);letter-spacing:1px;margin-bottom:3px}
+  .out-text{font-size:13px;color:var(--text);line-height:1.75}
+  .out-sub{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-size:12px;color:var(--muted);line-height:1.7}
+  .out-sub b{color:var(--gold-dim)}
+
+  footer{text-align:center;font-size:11px;color:var(--dim);margin-top:18px;line-height:1.9}
+
+  @media(max-width:640px){
+    body{padding:14px 10px 34px}
+    .panel{padding:14px}
+    .step-line{width:18px;margin:0 5px}
+    .outcomes{grid-template-columns:1fr}
+    .opt{padding:13px}
+    .opt .name{font-size:17px}
+    .opt .gain{padding-left:0}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="seal">谋攻篇 · 双方暗选</div>
+    <h1>谋弈判定器</h1>
+    <p>选武将 → 发动方暗选 → 交接设备 → 被动方暗选 → 亮出判定</p>
+  </header>
+
+  <div class="vibbar" id="vibbar"></div>
+  <div class="steps" id="steps"></div>
+  <div id="screen"></div>
+
+  <footer>
+    同侧则发动者失败，交叉则发动者成功并执行所选效果；矩阵型技能按组合结算。<br>
+    具体结算以当前版本技能描述为准。
+  </footer>
+
+</div>
+
+<script>
+/* 技能库：配对关系与双方后果显式声明；checked 为规则核对日期 */
+const SKILLS = [
+  {
+    id:"duanliang", general:"谋徐晃", skill:"断粮", version:"移动版 2022 谋攻篇·识", checked:"2026-12-27",
+    attackerName:"谋徐晃", targetName:"目标角色",
+    desc:"出牌阶段限一次，你可以与一名其他角色进行“谋弈”：<strong>围城断粮</strong>：你将牌堆顶的一张牌当做【兵粮寸断】对其使用且无距离限制。若其判定区已有【兵粮寸断】，则改为获得其一张牌。<strong>擂鼓进军</strong>：你视为对其使用一张【决斗】。",
+    note:"规则集配对：围城断粮+闭门守城、擂鼓进军+全军突击 时谋弈成功。",
+    attacker:[
+      {id:"A1", label:"围城断粮", gain:"牌堆顶一张牌当无距离【兵粮寸断】；其判定区已有【兵粮寸断】则改为获得其一张牌"},
+      {id:"A2", label:"擂鼓进军", gain:"视为对其使用一张【决斗】"}
+    ],
+    target:[{id:"B1",label:"全军突击"},{id:"B2",label:"闭门守城"}],
+    successPairs:[["A1","B2"],["A2","B1"]],
+    effects:{A1:"将牌堆顶一张牌当作【兵粮寸断】对其使用（无距离限制）；若其判定区已有【兵粮寸断】，改为获得其一张牌。",
+             A2:"视为对其使用一张【决斗】。"},
+    targetEffects:{
+      A1:"被发动者将牌堆顶一张牌当作无距离【兵粮寸断】使用（下个摸牌阶段前判定，非梅花2~J则跳过摸牌阶段）；若其判定区已有【兵粮寸断】，改为被发动者获得一张牌。",
+      A2:"被发动者视为使用一张【决斗】，双方轮流出【杀】，先无【杀】者受到1点伤害。"
+    },
+    extra:"谋弈成功后无额外结算；贴中【兵粮寸断】可与结束阶段【势迫】联动。"
+  },
+  {
+    id:"duanliang-2024", general:"谋徐晃", skill:"断粮（2024版）", version:"2024版 · 线下《九鼎》 MG.WEI 010", checked:"2026-12-27",
+    attackerName:"谋徐晃", targetName:"目标角色",
+    desc:"出牌阶段限一次，你可以与一名其他角色进行“谋弈”：<strong>围城断粮</strong>：你摸一张牌，然后可以将一张黑色非锦囊牌当【兵粮寸断】对其使用，若其判定区有【兵粮寸断】则改为获得其一张牌；<strong>擂鼓进军</strong>：你视为对其使用一张【决斗】。",
+    note:"谋攻篇·识 2024 版（线下《九鼎》使用）；配对与 2022 版一致：围城断粮+闭门守城、擂鼓进军+全军突击 时谋弈成功。",
+    attacker:[
+      {id:"A1", label:"围城断粮", gain:"摸一张牌，然后可将一张黑色非锦囊牌当无距离【兵粮寸断】使用；其判定区已有【兵粮寸断】则改为获得其一张牌"},
+      {id:"A2", label:"擂鼓进军", gain:"视为对其使用一张【决斗】"}
+    ],
+    target:[{id:"B1",label:"全军突击"},{id:"B2",label:"闭门守城"}],
+    successPairs:[["A1","B2"],["A2","B1"]],
+    effects:{A1:"摸一张牌，然后可将一张黑色非锦囊牌当作【兵粮寸断】对其使用（无距离限制）；若其判定区已有【兵粮寸断】，改为获得其一张牌。",
+             A2:"视为对其使用一张【决斗】。"},
+    targetEffects:{
+      A1:"发动者摸一张牌，然后可将其一张黑色非锦囊牌当作无距离【兵粮寸断】对你使用（下个摸牌阶段前判定，非梅花2~J则跳过摸牌阶段）；若判定区已有【兵粮寸断】，改为被发动者获得一张牌。",
+      A2:"被发动者视为使用一张【决斗】，双方轮流出【杀】，先无【杀】者受到1点伤害。"
+    },
+    extra:"谋弈成功后无额外结算；贴中【兵粮寸断】可与结束阶段【势迫】联动。"
+  },
+  {
+    id:"tieqi", general:"谋马超", skill:"铁骑", version:"谋攻篇·识 2022 原版", checked:"2026-12-27",
+    attackerName:"谋马超", targetName:"目标角色",
+    desc:"当你使用【杀】指定一名角色为目标后，你可以令其本回合所有非锁定技失效、不能使用【闪】响应此【杀】，并与你进行“谋弈”：<strong>直取敌营</strong>：你获得其一张牌；<strong>扰阵疲敌</strong>：你摸两张牌。",
+    note:"规则集配对：直取敌营+出阵迎战、扰阵疲敌+拱卫中军 时谋弈成功。",
+    attacker:[
+      {id:"A1", label:"直取敌营", gain:"获得目标一张牌"},
+      {id:"A2", label:"扰阵疲敌", gain:"摸两张牌"}
+    ],
+    target:[{id:"B1",label:"拱卫中军"},{id:"B2",label:"出阵迎战"}],
+    successPairs:[["A1","B2"],["A2","B1"]],
+    effects:{A1:"获得目标一张牌。", A2:"摸两张牌。"},
+    targetEffects:{A1:"被发动者获得一张牌。", A2:"发动者摸两张牌（自己不失去牌）。"},
+    persistent:"目标本回合非锁定技失效，且不能使用【闪】响应此【杀】（无论谋弈成败均已生效）。",
+    extra:""
+  },
+  {
+    id:"tieqi-huanle", general:"谋马超", skill:"铁骑（欢乐杀）", version:"Q.SHU-006 修改版", checked:"2026-12-27",
+    attackerName:"谋马超", targetName:"目标角色",
+    desc:"当你使用【杀】指定一名角色为目标后，你可以令其本回合所有非锁定技失效、不能使用【闪】响应此【杀】，并与你进行“谋弈”：<strong>直取敌营</strong>：你获得其一张牌；<strong>扰阵疲敌</strong>：你摸两张牌。此“谋弈”成功后，你本回合使用【杀】的次数上限+1，然后你可以弃置一张手牌，从牌堆或弃牌堆中获得一张【杀】。",
+    note:"规则集配对与 2022 原版一致，区别在于成功后追加加刀数与弃牌找【杀】。",
+    attacker:[
+      {id:"A1", label:"直取敌营", gain:"获得目标一张牌；成功后本回合使用【杀】次数上限+1，并可弃一张手牌从牌堆或弃牌堆获得一张【杀】"},
+      {id:"A2", label:"扰阵疲敌", gain:"摸两张牌；成功后本回合使用【杀】次数上限+1，并可弃一张手牌从牌堆或弃牌堆获得一张【杀】"}
+    ],
+    target:[{id:"B1",label:"拱卫中军"},{id:"B2",label:"出阵迎战"}],
+    successPairs:[["A1","B2"],["A2","B1"]],
+    effects:{A1:"获得目标一张牌；本回合使用【杀】次数上限+1，然后可弃置一张手牌，从牌堆或弃牌堆中获得一张【杀】。",
+             A2:"摸两张牌；本回合使用【杀】次数上限+1，然后可弃置一张手牌，从牌堆或弃牌堆中获得一张【杀】。"},
+    targetEffects:{
+      A1:"被发动者获得一张牌；并面临其本回合额外出【杀】与弃一找【杀】的追击。",
+      A2:"发动者摸两张牌（自己不失去牌）；并面临其本回合额外出【杀】与弃一找【杀】的追击。"
+    },
+    persistent:"目标本回合非锁定技失效，且不能使用【闪】响应此【杀】（无论谋弈成败均已生效）。",
+    extra:""
+  },
+  {
+    id:"duice", general:"审配", skill:"守邺 · 对策", version:"M·SP 2019（谋弈前身）", checked:"2026-12-27",
+    attackerName:"审配", targetName:"牌使用者", symmetric:true,
+    desc:"每回合限一次，当你成为其他角色使用牌的唯一目标后，你可以与其进行对策：<strong>开城诱敌</strong> / <strong>奇袭粮道</strong>；对方对应 <strong>全力攻城</strong> / <strong>分兵围城</strong>。若你对策成功，则此牌对你无效，且此牌进入弃牌堆时改为由你获得。",
+    note:"规则集配对：开城诱敌+分兵围城、奇袭粮道+全力攻城 时对策成功。",
+    attacker:[
+      {id:"A1", label:"开城诱敌", gain:"此牌对审配无效，且此牌进入弃牌堆时改为由审配获得"},
+      {id:"A2", label:"奇袭粮道", gain:"此牌对审配无效，且此牌进入弃牌堆时改为由审配获得"}
+    ],
+    target:[{id:"B1",label:"全力攻城"},{id:"B2",label:"分兵围城"}],
+    successPairs:[["A1","B2"],["A2","B1"]],
+    effects:{A1:"此牌对审配无效，且此牌进入弃牌堆时改为由审配获得。",
+             A2:"此牌对审配无效，且此牌进入弃牌堆时改为由审配获得。"},
+    targetEffects:{
+      A1:"所使用的牌对审配无效，且该牌进入弃牌堆时改为由审配获得。",
+      A2:"所使用的牌对审配无效，且该牌进入弃牌堆时改为由审配获得。"
+    },
+    extra:""
+  },
+  {
+    id:"zhangyi", general:"界·张嶷", skill:"怃戎", version:"移动版界限突破2023 JX.SHU 036", checked:"2026-12-27",
+    attackerName:"张嶷", targetName:"目标角色", matrix:true,
+    desc:"出牌阶段限一次，你可以与一名其他角色“谋弈”：若你选择<strong>镇压</strong>且其选择<strong>反抗</strong>，你对其造成1点伤害并摸一张牌；若你选择镇压且其选择<strong>归顺</strong>，你获得其一张牌并交给其两张牌；若你选择<strong>安抚</strong>且其选择反抗，你受到其造成的1点伤害并摸一张牌；若你选择安抚且其选择归顺，其交给你两张牌（若其牌数不大于1，则改为跳过其下一个摸牌阶段）。",
+    note:"矩阵型谋弈：规则集无「成功/失败」，四种组合分别结算，双方均有对应后果。",
+    attacker:[{id:"A1",label:"镇压"},{id:"A2",label:"安抚"}],
+    target:[{id:"B1",label:"反抗"},{id:"B2",label:"归顺"}],
+    cells:{
+      "A1|B1":{
+        atk:"对其造成1点普通伤害，然后摸一张牌。",
+        def:"受到张嶷造成的1点普通伤害；张嶷摸一张牌。"
+      },
+      "A1|B2":{
+        atk:"获得其一张牌，然后交给其两张牌。",
+        def:"失去一张牌，然后获得张嶷交给你的两张牌。"
+      },
+      "A2|B1":{
+        atk:"受到其造成的1点普通伤害，然后摸一张牌。",
+        def:"对张嶷造成1点普通伤害；张嶷摸一张牌。"
+      },
+      "A2|B2":{
+        atk:"其牌数大于1时，其交给你两张牌；若其牌数不大于1，则改为跳过其下个摸牌阶段。",
+        def:"若你的牌数大于1，交给张嶷两张牌；若不大于1，则跳过你的下个摸牌阶段。"
+      }
+    }
+  },
+  {
+    id:"custom", general:"其他", skill:"通用谋弈", version:"双方各固定两个选项", checked:"2026-12-27",
+    attackerName:"发动方", targetName:"被动方", other:true, simple:true,
+    desc:"发动方与被动方各设「选项一」「选项二」，按通用规则「同侧失败、交叉成功」判定。",
+    note:"通用配对：发动方选项一 + 被动方选项二、发动方选项二 + 被动方选项一 时谋弈成功。",
+    attacker:[{id:"A1",label:"选项一"},{id:"A2",label:"选项二"}],
+    target:[{id:"B1",label:"选项一"},{id:"B2",label:"选项二"}],
+    successPairs:[["A1","B2"],["A2","B1"]],
+    targetEffects:{}
+  }
+];
+
+/* 流程状态：1 选武将 / 2 发动方选 / 2.5 交接 / 3 被动方选 / 4 结果 */
+let step = 1;
+let cur = SKILLS[0];
+let pickA = null, pickB = null;
+let pending = null;   // {side:"A"|"B", id:"A1"...}
+let vibrationOn = true;
+try{ vibrationOn = localStorage.getItem("mouyi_vib") !== "off"; }catch(e){}
+
+function buzz(pattern){
+  if(!vibrationOn) return;
+  try{ if(navigator.vibrate) navigator.vibrate(pattern); }catch(e){}
+}
+function renderVibBar(){
+  document.getElementById("vibbar").innerHTML =
+    `<button class="vib-btn ${vibrationOn?"on":""}" id="vibbtn">振动提示：${vibrationOn?"开":"关"}</button>`;
+  document.getElementById("vibbtn").onclick = () => {
+    vibrationOn = !vibrationOn;
+    try{ localStorage.setItem("mouyi_vib", vibrationOn ? "on" : "off"); }catch(e){}
+    renderVibBar();
+    if(vibrationOn) buzz(30);
+  };
+}
+
+function labelOf(list,id){const x=list.find(o=>o.id===id);return x?x.label:id;}
+function sameSideA(sk, bId){
+  return sk.attacker.find(a => !sk.successPairs.some(([x,y]) => x===a.id && y===bId));
+}
+function counterA(sk, bId){
+  return sk.attacker.find(a => sk.successPairs.some(([x,y]) => x===a.id && y===bId));
+}
+
+function renderSteps(){
+  const names = ["选武将","发动方选","被动方选","判定结果"];
+  const curIdx = step === 2.5 ? 2 : step;
+  document.getElementById("steps").innerHTML = names.map((n,i) =>
+    `<div class="step ${i+1 === curIdx ? "on" : (i+1 < curIdx ? "done" : "")}">
+       <span class="n">${i+1 < curIdx ? "✓" : i+1}</span><span>${n}</span>
+     </div>${i<3 ? '<div class="step-line"></div>' : ""}`).join("");
+}
+
+function renderStep1(){
+  const tabs = SKILLS.map(s =>
+    `<button class="tab ${s.id===cur.id?"active":""} ${s.other?"other":""}" data-id="${s.id}">
+       <div class="who">${s.general}</div>
+       <div class="sk">【${s.skill}】</div>
+       <div class="ver">${s.version}</div>
+     </button>`).join("");
+
+  document.getElementById("screen").innerHTML = `
+    <div class="panel">
+      <div class="panel-title">第一步 · 选择武将 / 技能</div>
+      <div class="tabs">${tabs}</div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">当前技能</div>
+      <div class="desc"><span class="badge">${cur.version}</span><strong>【${cur.skill}】</strong> ${cur.desc}
+        <div class="note">${cur.note}</div>
+        <div class="checked">规则核对日期：${cur.checked}（依据官方规则集与武将技能描述）</div></div>
+      <div class="actions"><button class="btn" id="go">开始谋弈 →</button></div>
+    </div>`;
+
+  document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
+    cur = SKILLS.find(s => s.id === b.dataset.id);
+    renderAll();
+  });
+  document.getElementById("go").onclick = () => {
+    pickA = null; pickB = null; pending = null;
+    step = 2;
+    renderAll();
+  };
+}
+
+function optGain(side, o){
+  if(cur.simple) return "";
+  if(cur.matrix){
+    const others = side === "A" ? cur.target : cur.attacker;
+    return others.map(x => {
+      const key = side === "A" ? `${o.id}|${x.id}` : `${x.id}|${o.id}`;
+      const cell = cur.cells[key];
+      const txt = side === "A" ? cell.atk : cell.def;
+      return `<div class="gain branch"><b>对方选「${x.label}」</b>${txt}</div>`;
+    }).join("");
+  }
+  if(side === "A"){
+    return o.gain ? `<div class="gain"><b>成功时</b>${o.gain}</div>` : "";
+  }
+  const blk = sameSideA(cur, o.id);
+  const cnt = counterA(cur, o.id);
+  const avoidText = blk ? cur.targetEffects[blk.id] : "";
+  const missText = cnt ? cur.targetEffects[cnt.id] : "";
+  let detail = "";
+  if(avoidText && missText){
+    detail = (cur.symmetric && avoidText === missText)
+      ? `<div class="gain"><b>结果相同</b>${avoidText}</div>`
+      : `<div class="gain avoid"><b>可避免</b>${avoidText}</div>
+         <div class="gain miss"><b>若判断失误</b>${missText}</div>`;
+  }
+  return detail;
+}
+
+function renderStep2(){
+  document.getElementById("screen").innerHTML = `
+    <div class="panel">
+      <div class="panel-title">第二步 · 发动方选择</div>
+      <div class="who-banner">${cur.attackerName}</div>
+      <div class="sub-tip">请选择一项，需再次确认后锁定；确认无人窥屏后再交接设备</div>
+      ${cur.attacker.map(o => `
+        <button class="opt" data-a="${o.id}">
+          <div class="opt-head"><span class="idx">${o.id==="A1"?"选项一":"选项二"}</span><span class="name">${o.label}</span></div>
+          ${optGain("A", o)}
+        </button>`).join("")}
+      <div class="actions"><button class="btn ghost" id="back">← 重选武将</button></div>
+    </div>`;
+  document.querySelectorAll("[data-a]").forEach(b => b.onclick = () => {
+    pending = {side:"A", id:b.dataset.a}; buzz(25); renderAll();
+  });
+  document.getElementById("back").onclick = () => { pending=null; step = 1; renderAll(); };
+}
+
+function renderConfirm(){
+  const side = pending.side;
+  const label = labelOf(side === "A" ? cur.attacker : cur.target, pending.id);
+  const who = side === "A" ? cur.attackerName : cur.targetName;
+  document.getElementById("screen").innerHTML = `
+    <div class="panel confirm">
+      <div class="tag">确认选择 · ${who}</div>
+      <h2>确认选择以下选项？</h2>
+      <div class="choice">「${label}」</div>
+      <p>确认后立即锁定并隐藏，无法更改</p>
+      <div class="actions">
+        <button class="btn" id="ok">确认选择</button>
+        <button class="btn ghost" id="cancel">返回重选</button>
+      </div>
+    </div>`;
+  document.getElementById("ok").onclick = () => {
+    if(side === "A"){
+      pickA = pending.id;
+      buzz([70,50,70]);          // 交接提示
+      pending = null; step = 2.5;
+    }else{
+      pickB = pending.id;
+      buzz(90);                  // 结果提示
+      pending = null; step = 4;
+    }
+    renderAll();
+  };
+  document.getElementById("cancel").onclick = () => {
+    pending = null;
+    step = side === "A" ? 2 : 3;
+    renderAll();
+  };
+}
+
+function renderHandoff(){
+  document.getElementById("screen").innerHTML = `
+    <div class="panel handoff">
+      <div class="icon">✦</div>
+      <h2>请交接设备</h2>
+      <p>发动方已完成选择，选项已隐藏。<br>请把设备交给<b>${cur.targetName}</b>，由其独立完成选择。</p>
+      <div class="lock">发动方选择已保密</div>
+      <div class="actions"><button class="btn" id="to3">我是${cur.targetName}，开始选择 →</button></div>
+    </div>`;
+  document.getElementById("to3").onclick = () => { step = 3; renderAll(); };
+}
+
+function renderStep3(){
+  document.getElementById("screen").innerHTML = `
+    <div class="panel">
+      <div class="panel-title">第三步 · 被动方选择</div>
+      <div class="who-banner">${cur.targetName}</div>
+      <div class="sub-tip">当前技能：${cur.general}【${cur.skill}】 · 发动方的选择已隐藏</div>
+      ${cur.target.map(o => `
+        <button class="opt" data-b="${o.id}">
+          <div class="opt-head"><span class="idx">${o.id==="B1"?"选项一":"选项二"}</span><span class="name">${o.label}</span></div>
+          ${optGain("B", o)}
+        </button>`).join("")}
+      ${(!cur.simple && cur.persistent) ? `<div class="persist-tip"><b>注意：</b>${cur.persistent}</div>` : ""}
+    </div>`;
+  document.querySelectorAll("[data-b]").forEach(b => b.onclick = () => {
+    pending = {side:"B", id:b.dataset.b}; buzz(25); renderAll();
+  });
+}
+
+function renderResult(){
+  const aName = labelOf(cur.attacker, pickA);
+  const bName = labelOf(cur.target, pickB);
+  let stamp, resClass = "", why = "", pickArow = "", pickBrow = "", atkOut, defOut, atkSub = "", defSub = "";
+
+  if(cur.matrix){
+    const cell = cur.cells[pickA + "|" + pickB];
+    stamp = "组合结算"; resClass = "matrix";
+    why = "此技能按双方组合直接结算，不计谋弈成功或失败。";
+    atkOut = cell.atk; defOut = cell.def;
+    pickArow = `<div class="out-pick">所选：<b>「${aName}」</b></div>`;
+    pickBrow = `<div class="out-pick">所选：<b>「${bName}」</b></div>`;
+  }else{
+    const success = cur.successPairs.some(([a,b]) => a === pickA && b === pickB);
+    stamp = success ? "谋弈成功" : "谋弈失败";
+    resClass = success ? "win" : "lose";
+    if(cur.simple){
+      const aIdx = pickA === "A1" ? "选项一" : "选项二";
+      const bIdx = pickB === "B1" ? "选项一" : "选项二";
+      atkOut = `发动方${aIdx}${success ? "成功" : "失败"}`;
+      defOut = `被动方${bIdx}${success ? "失败" : "成功"}`;
+    }else{
+      why = success
+        ? `「${aName}」与「${bName}」为交叉配对，因此${cur.attackerName}谋弈成功。`
+        : `「${aName}」与「${bName}」为同侧对应，因此${cur.attackerName}谋弈失败。`;
+      atkOut = success ? cur.effects[pickA] : `谋弈失败，不执行「${aName}」的效果。`;
+      defOut = success ? cur.targetEffects[pickA] : `成功选到「${bName}」挡下「${aName}」，对方所选效果不执行。`;
+      atkSub = success && cur.extra ? `<div class="out-sub"><b>附加：</b>${cur.extra}</div>` : "";
+      defSub = cur.persistent ? `<div class="out-sub"><b>此外：</b>${cur.persistent}</div>` : "";
+      pickArow = `<div class="out-pick">所选：<b>「${aName}」</b></div>`;
+      pickBrow = `<div class="out-pick">所选：<b>「${bName}」</b></div>`;
+    }
+  }
+  const atkWho = cur.simple ? "发动方" : `发动方 · ${cur.attackerName}`;
+  const defWho = cur.simple ? "被动方" : `被动方 · ${cur.targetName}`;
+
+  document.getElementById("screen").innerHTML = `
+    <div class="panel">
+      <div class="panel-title">第四步 · 判定结果</div>
+      <div class="result ${resClass}">
+        <div class="res-stamp">${stamp}</div>
+        <div class="res-combo">${cur.attackerName} <b>「${aName}」</b> × ${cur.targetName} <b>「${bName}」</b></div>
+        <div class="res-why">${why}</div>
+        <div class="outcomes">
+          <div class="out-card atk">
+            <div class="out-who">${atkWho}</div>
+            ${pickArow}
+            <div class="out-label">后果</div>
+            <div class="out-text">${atkOut}</div>
+            ${atkSub}
+          </div>
+          <div class="out-card def">
+            <div class="out-who">${defWho}</div>
+            ${pickBrow}
+            <div class="out-label">后果</div>
+            <div class="out-text">${defOut}</div>
+            ${defSub}
+          </div>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="again">同武将再来一次</button>
+        <button class="btn ghost" id="reselect">重选武将</button>
+      </div>
+    </div>`;
+  document.getElementById("again").onclick = () => {
+    pickA = null; pickB = null; pending = null; step = 2; renderAll();
+  };
+  document.getElementById("reselect").onclick = () => {
+    pickA = null; pickB = null; pending = null; step = 1; renderAll();
+  };
+}
+
+function renderAll(){
+  renderVibBar();
+  renderSteps();
+  if(step === 1) renderStep1();
+  else if(step === 2 && pending && pending.side === "A") renderConfirm();
+  else if(step === 2) renderStep2();
+  else if(step === 2.5) renderHandoff();
+  else if(step === 3 && pending && pending.side === "B") renderConfirm();
+  else if(step === 3) renderStep3();
+  else renderResult();
+}
+renderAll();
+</script>
+</body>
+</html>
